@@ -12,5 +12,9 @@ RUN --mount=type=bind,from=wheelhouse,target=/wheels \
     --mount=type=cache,target=/root/.cache/pip \
     pip install --timeout 120 --find-links=/wheels -r requirements.txt \
     && chmod +x /usr/local/lib/python3.11/site-packages/pyspark/bin/*
-COPY main.py data.py model.py spark_features.py config.json test_pipeline.py ./
+COPY requirements-compose.txt .
+RUN --mount=type=bind,from=wheelhouse,target=/wheels \
+    --mount=type=cache,target=/root/.cache/pip \
+    pip install --timeout 120 --find-links=/wheels -r requirements-compose.txt
+COPY main.py data.py model.py spark_features.py compose_app.py config.json test_pipeline.py ./
 ENTRYPOINT ["python", "main.py"]

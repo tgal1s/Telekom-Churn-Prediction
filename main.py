@@ -89,7 +89,7 @@ def publish_training(output, model, metrics, profile, quality, scores):
     return run
 
 
-def train(config):
+def train(config, features_output=None):
     start, end, cohort, dates, passport = load_data(config)
     train_days, test_days = split_dates(config, start, end)
     all_days = train_days + test_days
@@ -98,6 +98,14 @@ def train(config):
     frames = {day: label_snapshot(snapshots[day], dates, day, horizon) for day in all_days}
     training = pd.concat([frames[day] for day in train_days], ignore_index=True)
     testing = pd.concat([frames[day] for day in test_days], ignore_index=True)
+    if features_output is not None:
+        features_output.parent.mkdir(parents=True, exist_ok=True)
+        features = pd.concat([training.assign(split="train"), testing.assign(split="test")],
+                             ignore_index=True)
+        with TemporaryDirectory(dir=features_output.parent) as pending:
+            stage = Path(pending) / features_output.name
+            features.to_parquet(stage, index=False, engine="pyarrow")
+            os.replace(stage, features_output)
     model = train_model(training, config)
     scores = prepare_scores(testing, model)
     metrics = {
@@ -157,7 +165,9 @@ def main():
     parser.add_argument("--data", type=Path)
     parser.add_argument("--output", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("train")
+    training = commands.add_parser("train")
+    training.add_argument("--features-output", type=Path,
+                          help="Export the labeled feature table with train/test split")
     scoring = commands.add_parser("score")
     scoring.add_argument("--as-of", required=True)
     scoring.add_argument("--cohort", type=Path)
@@ -167,7 +177,7 @@ def main():
     try:
         config = load_config(args.config.resolve(), args)
         if args.command == "train":
-            train(config)
+            train(config, args.features_output)
         else:
             score(config, args)
     except Exception:

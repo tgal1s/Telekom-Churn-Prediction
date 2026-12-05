@@ -4,6 +4,8 @@
 
 **Запуск:** [Windows](#windows-powershell) · [Linux](docs/linux.md) · [macOS](docs/macos.md)
 
+[Версионирование данных (DVC)](docs/dvc.md) · [Docker Compose](#docker-compose) · [Архитектура](architecture.md) · [Презентация защиты](presentation/defense-rtk-it.pptx)
+
 ## Структура проекта
 
 ```text
@@ -15,6 +17,10 @@
 ├── requirements.txt       # Зависимости Python
 ├── test_pipeline.py       # Тесты конвейера
 ├── Dockerfile             # Запуск в контейнере
+├── docker-compose.yml     # Конвейер, PostgreSQL и BI
+├── compose_app.py         # Публикация прогноза и BI-витрина
+├── data/features.parquet.dvc  # Версия таблицы признаков
+├── .github/workflows/ci.yml   # Pytest и сборка образа
 ├── architecture.md        # Схема конвейера
 ├── refactoring_report.md  # Отчёт по рефакторингу
 └── docs/                 # Инструкции для Linux и macOS
@@ -94,5 +100,25 @@ docker run --rm @volumes telecom-churn --output /app/artifacts/reproduced-docker
 **Вывод.** В тесте среди 10% абонентов с наибольшим риском отток встречался в 2,85 раза чаще, чем в среднем по выборке. Такое ранжирование помогает выбрать, с кем связаться первым при ограниченном числе контактов.
 
 В `artifacts/reproduced/` после обучения появятся модель, метрики, отчёт качества, статистики признаков и тестовые прогнозы. Команда `score` сохраняет итоговую витрину в `scores/score-2025-12-29.parquet`. Docker сохраняет те же типы файлов в `artifacts/reproduced-docker/`.
+
+### Как считаются метрики при одинаковых вероятностях
+
+Для ROC-AUC и Average Precision записи с одинаковой вероятностью образуют одну группу и добавляются на одном пороге. ROC-AUC интегрируется методом трапеций, а Average Precision суммирует прирост полноты, умноженный на точность на каждом пороге. `subscriber_key` задаёт порядок при равном риске в витрине. Расчёт метрик использует целую группу равных вероятностей, поэтому порядок абонентов внутри неё на ROC-AUC и AP не влияет. Этот случай покрыт тестом.
+
+## Docker Compose
+
+Подготовьте `dataset/` и выполните из корня проекта:
+
+```bash
+docker compose up --build
+```
+
+Конвейер обучает модель, рассчитывает прогноз и загружает его в PostgreSQL. После успешного завершения конвейера откройте [BI-витрину](http://localhost:8080/). В ней отображаются объём выборки, средний риск и первые 20 абонентов по риску. Файлы сохраняются в `artifacts/compose/`, а PostgreSQL использует именованный том. Для остановки выполните `docker compose down`.
+
+## Воспроизводимость и CI
+
+Проверенное окружение — Python **3.11**, Java **17**, PySpark **4.0.1**, XGBoost **3.2.0**, NumPy **2.4.6**, pandas **3.0.6**, PyArrow **26.0.0** и SciPy **1.17.1**. Версии Python-пакетов заданы в `requirements.txt`.
+
+При каждом push GitHub Actions запускает pytest и собирает Docker-образ. Тесты используют небольшие синтетические примеры, поэтому для CI не требуются TDG S и доступ к Google Drive.
 
 [Архитектура](architecture.md) · [Отчёт по рефакторингу](refactoring_report.md)

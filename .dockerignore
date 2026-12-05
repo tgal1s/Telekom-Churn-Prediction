@@ -1,4 +1,7 @@
 .git
+.dvc
+.dvcignore
+data/features.parquet
 .venv
 .tdg-work
 dataset

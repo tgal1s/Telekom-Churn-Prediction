@@ -1,0 +1,4 @@
+# Local build and application artifacts are kept outside DVC.
+/.tdg-work/
+/artifacts/
+/.venv/

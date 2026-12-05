@@ -1,0 +1,49 @@
+services:
+  pipeline:
+    build: .
+    image: telecom-churn:compose
+    entrypoint: [python, compose_app.py]
+    command: [pipeline]
+    environment:
+      <<: &db_connection
+        PGHOST: db
+        PGDATABASE: churn
+        PGUSER: churn
+        PGPASSWORD: ${POSTGRES_PASSWORD:-churn-local-demo}
+      SCORE_DATE: ${SCORE_DATE:-2025-12-29}
+    volumes:
+      - ./dataset:/app/dataset:ro
+      - ./artifacts:/app/artifacts
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: churn
+      POSTGRES_USER: churn
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-churn-local-demo}
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  bi:
+    image: telecom-churn:compose
+    entrypoint: [python, compose_app.py]
+    command: [bi]
+    environment: *db_connection
+    ports:
+      - '127.0.0.1:${BI_PORT:-8080}:8080'
+    depends_on:
+      db:
+        condition: service_healthy
+      pipeline:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
